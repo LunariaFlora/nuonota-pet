@@ -75,3 +75,26 @@ The desktop window follows a stable resting silhouette. During a wider gesture t
 shift inward without changing the saved window position. The outer glow stops at the work-area
 boundary. In the 220-wide front-facing test, visible clearance ranged from 3 to 7.5 logical
 pixels above the taskbar.
+
+## v0.8 — a steady hover and nine automatic gestures
+
+The [front view](https://www.bilibili.com/video/BV11QHkzPEsr/) at 01:32–01:39 shows three
+cycles of rise and fall. Tracking the little crescent on the forehead gives a short hold near
+the bottom. The hover curve uses the relative height in each cycle to exclude camera drift.
+The departure around 01:52 and the approach around 02:08 informed the dip, lift and trailing
+feathers of the stationary swoop. A [close view of the folded ears](https://www.bilibili.com/video/BV17RkwBkEHd/)
+guided the resting pose.
+
+The closed silhouette around 00:15 in [a collection of other moon spirits](https://www.bilibili.com/video/BV1koT76kEjB/)
+inspired the wrap. The two feather chains reach around the chest with their tips at different
+depths. The side glance and full turn are desktop gestures. The movements are hand-tuned
+approximations built on the supplied skeleton.
+
+The animation work draws on [Animation Mentor’s overlap tutorial](https://www.animationmentor.com/blog/tutorial-animate-overlap-and-follow-through/)
+and [Epic’s notes on inertial transitions](https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-blueprint-blend-nodes-in-unreal-engine).
+The neck, spine, ears and feather tips approach their targets at different rates. A small turn
+pivots near the spine to avoid lateral translation when the cursor moves.
+
+The automatic sequence draws each gesture once before reshuffling. At least two smaller gestures
+separate the side glance and spin. Dragging, a menu, rest or pause defers the next action.
+The local performance report counts automatic starts separately from manual commands.

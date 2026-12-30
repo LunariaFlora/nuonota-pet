@@ -35,7 +35,7 @@ internal static partial class Studio
                 double mid=Panel*(i+.5);
                 var b=new RadialGradientBrush(Color.FromArgb(110,81,106,167),Color.FromArgb(0,39,55,108));
                 dc.DrawRectangle(b,null,new Rect(i*Panel,8,Panel,808));
-                TextAt(dc,mid,799,i==0?"0.6    经典三维":"0.7.1    柔光三维",24,
+                TextAt(dc,mid,799,i==0?"0.6    经典三维":"0.8    柔光三维",24,
                        i==0?Color.FromRgb(198,209,239):Color.FromRgb(249,240,213),true);
             }
             var line=new Pen(new SolidColorBrush(Color.FromArgb(49,184,200,246)),1);

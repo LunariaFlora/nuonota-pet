@@ -131,6 +131,7 @@ internal sealed partial class SpiritPose
         strips=sections.OrderBy(s=>s.Side).ThenBy(s=>s.Distance).ToArray();
         stripCenters=new Vector3[strips.Length];
         staticIndexCount=IndexCount;
+        PrepareWrap();
     }
     void BonePose(int i,float spread=0,float pitch=0,float yaw=0,Vector3 delta=default)
     {
@@ -138,6 +139,12 @@ internal sealed partial class SpiritPose
         Matrix4x4 rotation=Matrix4x4.CreateRotationY(spread*Deg)
                          * Matrix4x4.CreateRotationX(pitch*Deg)
                          * Matrix4x4.CreateRotationZ(yaw*Deg);
+        if(i>=41)
+        {
+            float wrap=((i-41)%3) switch {0=>cupped,1=>elbowWrap,_=>tipWrap};
+            if(wrap>.0001f)rotation=Matrix4x4.CreateFromQuaternion(Quaternion.Slerp(
+                Quaternion.CreateFromRotationMatrix(rotation),wrapPose[i-41],Ease(wrap)));
+        }
         rotation.Translation=p-Vector3.TransformNormal(p,rotation)+delta;
         int parent=bones[i].parent;
         skin[i]=parent<0?rotation:rotation*skin[parent];
@@ -224,11 +231,11 @@ internal sealed partial class SpiritPose
             float sway=calm*(.0043f*MathF.Sin(cycle-.3f*side)+.002f*MathF.Sin(1.17f*t+.6f));
             float wake=(float)secondary.Twist[3]*.0013f;
             var p1=Vector3.Transform(new Vector3(.012f*side,.221f,.035f),skin[11]*root);
-            var p2=origin+right*(side*.067f-sway)+back*(.039f+side*.020f)
+            var p2=origin+right*(side*.067f-sway)+back*(.039f+side*.020f+.10f*sweep)
                 +new Vector3(-.079f*ribbonBend+wake*.4f,0,-.198f+.020f*ribbonRise);
             var p3=origin+right*(side*(.091f+.003f*calm*MathF.Sin(cycle-1.3f))+sway)
-                +back*(.084f+side*.042f+.006f*calm*MathF.Cos(cycle-.8f))
-                +new Vector3(-.185f*ribbonTrail+wake,0,-.389f+.045f*ribbonTrail*ribbonTrail+.027f*ribbonRise);
+                  +back*(.084f+side*.042f+.006f*calm*MathF.Cos(cycle-.8f)+.245f*catchUp)
+                  +new Vector3(-.185f*ribbonTrail+wake,0,-.389f+.045f*ribbonTrail*ribbonTrail+.027f*ribbonRise+.099f*catchUp*catchUp);
             for(int j=0;j<rows;j++)
             {
                 int i=start+j;

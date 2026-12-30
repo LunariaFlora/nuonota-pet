@@ -110,7 +110,8 @@ public sealed partial class PetWindow : Window
     private bool failedModern,ready,dirty=true,diagnostic;
     private bool Enhanced=>prefs.Skin=="hd"&&spirit!=null;
     private double previousTop,velocityY,actionDuration;
-    private string lastIdle="";
+    private readonly IdleDirector repertoire=new();
+    private bool spontaneous;
     private readonly TranslateTransform floating = new();
     private readonly RotateTransform lean = new();
     private readonly ScaleTransform breathe = new(1,1);
@@ -121,7 +122,7 @@ public sealed partial class PetWindow : Window
     private BitmapSource[][]? original;
     private bool dragging, moved, sleeping, passThrough;
     private Point down, start;
-    private double lastTick, phase, frameTime, nextBehavior=8, stateEnd, drift;
+    private double lastTick, phase, frameTime, nextBehavior=4.5, stateEnd, drift;
     private int row, frame;
     private string action = "idle";
     private readonly TextBlock bubble = new() { Text="", Foreground=Brushes.White, FontSize=13, TextAlignment=TextAlignment.Center, Margin=new Thickness(10,4,10,4) };
@@ -258,11 +259,12 @@ public sealed partial class PetWindow : Window
         if(!moved)Interact();
     }
     private void Interact(){sleeping=false;SetAction("happy",3);}
-    private void SetAction(string name,double seconds=3)
+    private void SetAction(string name,double seconds=3,bool automatic=false)
     {
+        spontaneous=automatic;
         action=name;row=name=="happy"?3:name=="jump"?4:name=="walk"?(drift>=0?1:2):0;
         frame=0;frameTime=0;actionDuration=seconds;stateEnd=phase+seconds;
-        if(name!="idle")nextBehavior=stateEnd+random.Next(15,30);
+        if(name!="idle")nextBehavior=stateEnd+BreakDuration();
         dirty=true;
     }
     private void Render(object? sender,EventArgs e)
@@ -287,7 +289,8 @@ public sealed partial class PetWindow : Window
         if(now-renderStart>=12)
         {
             try{File.WriteAllText(Path.Combine(Program.Data,"performance.json"),JsonSerializer.Serialize(new{
-                version="0.7.1",targetFps=prefs.FrameRate,observedUpdateFps=Math.Round((renderCount-1)/(now-renderStart),1),
+                version="0.8.0",targetFps=prefs.FrameRate,observedUpdateFps=Math.Round((renderCount-1)/(now-renderStart),1),
+                automaticGestures=repertoire.Count,lastGesture=repertoire.Last,
                 seconds=Math.Round(now-renderStart,2),skin=prefs.Skin,renderer=Enhanced?"Direct3D 11":prefs.Skin=="original"?"Atlas":"WPF 3D",
                 adapter=spirit?.Adapter,clock=frameClock!=null?"frame timer":"WPF",width=spirit?.RenderWidth,height=spirit?.RenderHeight,
                 meshVertices=spirit?.Pose.MeshVertexCount??legacy?.VertexCount??0,bones=spirit?.Pose.BoneCount??legacy?.BoneCount??0,
@@ -295,9 +298,27 @@ public sealed partial class PetWindow : Window
             renderStart=0;renderCount=0;
         }
     }
+    private double BreakDuration()=>Enhanced?(prefs.GentleIdle?13:7)+random.NextDouble()*7:random.Next(15,30);
+    private void ToggleGestures()
+    {
+        prefs.IdleActions=!prefs.IdleActions;
+        if(!prefs.IdleActions&&spontaneous)SetAction("idle",0);
+        nextBehavior=phase+(prefs.IdleActions?1.6:BreakDuration());
+        dirty=true;Save();
+    }
+    private void AdvanceActions()
+    {
+        if(prefs.Paused)return;
+        if(action!="idle"&&phase>=stateEnd)SetAction("idle",0);
+        // An unmoving pointer over the pet is a common resting position.
+        // Suppress movement during actual input, menus, rest and pause.
+        if(dragging||sleeping||menu.IsOpen||tray.ContextMenuStrip?.Visible==true||
+           phase<nextBehavior||action!="idle"||(!prefs.IdleActions&&!prefs.Wander))return;
+        NextIdle();
+    }
     private void NextIdle()
     {
-        if(prefs.Wander&&random.Next(3)==0)
+        if(prefs.Wander&&!IsMouseOver&&random.Next(3)==0)
         {
             drift=random.Next(2)==0?-1:1;
             SetAction("walk",random.Next(3,7));return;
@@ -305,11 +326,8 @@ public sealed partial class PetWindow : Window
         if(!prefs.IdleActions){nextBehavior=phase+random.Next(18,36);return;}
         if(Enhanced)
         {
-            string choice;
-            do { choice=random.Next(5) switch {0 or 1=>"listen",2=>"sigh",3=>"drift",_=>"happy"}; }
-            while(choice==lastIdle);
-            lastIdle=choice;
-            SetAction(choice,choice switch {"sigh"=>4.9,"listen"=>3.9,"drift"=>4.6,_=>3});
+            string choice=repertoire.Draw(random,prefs.GentleIdle);
+            SetAction(choice,IdleDirector.Duration(choice)*(.94+.12*random.NextDouble()),true);
         }
         else
         {
@@ -329,9 +347,7 @@ public sealed partial class PetWindow : Window
         if(spirit!=null)spirit.Visibility=Enhanced?Visibility.Visible:Visibility.Collapsed;
         if(!prefs.Paused)
         {
-            if(action!="idle" && phase>=stateEnd)SetAction("idle",0);
-            if(!dragging&&!sleeping&&!IsMouseOver&&!menu.IsOpen&&phase>nextBehavior&&action=="idle")
-                NextIdle();
+            AdvanceActions();
             if(action=="walk"&&!dragging&&!sleeping&&prefs.Wander&&!IsMouseOver&&!menu.IsOpen)
             {
                 double before=Left;Left+=drift*35*dt;ClampPosition();
@@ -346,8 +362,10 @@ public sealed partial class PetWindow : Window
             var dpi=VisualTreeHelper.GetDpi(this);
             double dx=(p.X-center.X)/dpi.DpiScaleX,dy=(p.Y-center.Y)/dpi.DpiScaleY;
             double distance=Math.Sqrt(dx*dx+dy*dy);
-            double attention=Enhanced?.26+.74/(1+Math.Pow(distance/520,3)):1;
-            target=Enhanced?2.5*Math.Tanh(dx/284)*attention:Math.Clamp((p.X-center.X)/170,-2.5,2.5);
+            double radius=Math.Clamp(prefs.Size*1.85,360,680);
+            double fade=Math.Clamp((distance-radius*.42)/(radius*.9),0,1);
+            double attention=Enhanced?1-fade*fade*(3-2*fade):1;
+            target=Enhanced?2.25*Math.Tanh(dx/185)*attention:Math.Clamp((p.X-center.X)/170,-2.5,2.5);
             pitch=Math.Tanh(dy/243)*attention;
         }
         if(dt>0)
@@ -421,22 +439,24 @@ public sealed partial class PetWindow : Window
         menu.Items.Clear();
         menu.Items.Add(new MenuItem{Header="努昂诺塔  ☾",IsEnabled=false});
         menu.Items.Add(new Separator());
-        Add("低头回应（单击）",Interact);Add("轻轻浮升",()=>{sleeping=false;SetAction("jump",2);});
-        Add("侧身回望",()=>{sleeping=false;SetAction("turn",4);});
-        Add("轻盈回旋",()=>{sleeping=false;SetAction("orbit",5);});
+        void Gesture(string name,double classic){sleeping=false;SetAction(name,Enhanced?IdleDirector.Duration(name):classic);}
+        Add("低头回应（单击）",Interact);Add("轻轻浮升",()=>Gesture("jump",2));
+        Add("侧身回望",()=>Gesture("turn",4));
+        Add("轻盈回旋",()=>Gesture("orbit",5));
         if(Enhanced)
         {
             var more=new MenuItem{Header="待机小动作"};
-            foreach(var v in new[]{("歪头倾听","listen",3.9),("合耳小憩","sigh",4.9),("抬头轻摆","drift",4.6)})
+            foreach(var v in new[]{("歪头倾听","listen"),("合耳小憩","sigh"),("抬头轻摆","drift"),
+                                   ("拢羽抱身","gather"),("俯身掠起","glide")})
             {
-                var m=new MenuItem{Header=v.Item1};m.Click+=(_,_)=>{sleeping=false;SetAction(v.Item2,v.Item3);};
+                var m=new MenuItem{Header=v.Item1};m.Click+=(_,_)=>Gesture(v.Item2,0);
                 more.Items.Add(m);
             }
             menu.Items.Add(more);
         }
         Add("垂耳休息 / 醒来",()=>{sleeping=!sleeping;SetAction("idle",0);},true,sleeping);
         Add("自由游走",()=>{prefs.Wander=!prefs.Wander;SetAction("idle",0);nextBehavior=phase+1;Save();},true,prefs.Wander);
-        Add("偶尔做小动作",()=>{prefs.IdleActions=!prefs.IdleActions;Save();},true,prefs.IdleActions);
+        Add("偶尔做小动作",ToggleGestures,true,prefs.IdleActions);
         Add("随鼠标转向",()=>{prefs.Follow=!prefs.Follow;Save();},true,prefs.Follow);
         if(Enhanced)Add("轻缓待机",()=>{prefs.GentleIdle=!prefs.GentleIdle;dirty=true;Save();},true,prefs.GentleIdle);
         Add("月轮流光",()=>{prefs.Moonlight=!prefs.Moonlight;dirty=true;Save();},true,prefs.Moonlight);
@@ -477,6 +497,7 @@ public sealed partial class PetWindow : Window
         tray.ContextMenuStrip?.Dispose();var m=new Forms.ContextMenuStrip();
         m.Items.Add("显示桌宠 / 回到屏幕",null,(_,_)=>{Show();ResetPosition();});
         m.Items.Add("贴近屏幕底边",null,(_,_)=>PlaceAtBottom());
+        m.Items.Add(new Forms.ToolStripMenuItem("偶尔做小动作",null,(_,_)=>ToggleGestures()){Checked=prefs.IdleActions});
         m.Items.Add(passThrough?"关闭鼠标穿透":"开启鼠标穿透",null,(_,_)=>TogglePass());
         m.Items.Add(prefs.Paused?"继续动画":"暂停动画",null,(_,_)=>TogglePause());
         if(hasModel)m.Items.Add("月灵 · 柔光三维",null,(_,_)=>SelectSkin("hd"));

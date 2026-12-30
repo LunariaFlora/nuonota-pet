@@ -124,6 +124,7 @@ public sealed partial class PetWindow
         // A boundary correction is not a fling. Retain the measured velocity,
         // discard any position jump due to releasing outside the monitor.
         previousLeft=Left;previousTop=Top;dirty=true;Save();
+        if(moved)nextBehavior=phase+BreakDuration();
     }
     private void MoveDrag(double dx,double dy)
     {

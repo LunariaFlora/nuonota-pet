@@ -121,7 +121,7 @@ internal static partial class Studio
         if(minSpan<.54f||maxSpan>1.00f||maxSpan-minSpan is <.15f or >.30f)
             throw new InvalidDataException("Resting feather range");
         report.AppendLine($"Idle feather span: {minSpan:F3} to {maxSpan:F3} world units");
-        foreach(var (action,length) in new[]{("idle",6),("happy",3),("turn",4),("orbit",5),("listen",4),("sigh",4),("drift",4),("jump",2),("sleep",5),("drag",6)})
+        foreach(var (action,length) in new[]{("idle",6),("happy",3),("turn",4),("orbit",5),("listen",4),("sigh",4),("drift",4),("jump",2),("gather",4),("glide",4),("sleep",5),("drag",6)})
         {
             var q=new SpiritPose();Vector3 previous=default;
             for(int f=-30;f<length*60+90;f++)
@@ -159,6 +159,51 @@ internal static partial class Studio
             throw new InvalidDataException("Gentle idle transition");
         report.AppendLine($"Gentle span {quietMin:F3} to {quietMax:F3}, largest tip step {step:F4}");
         CheckRibbons(report);
+        CheckStillness(report);
+    }
+
+    static void CheckStillness(StringBuilder report)
+    {
+        for(int seed=0;seed<120;seed++)
+        {
+            var rng=new Random(seed);var deck=new IdleDirector();int quiet=0;
+            for(int i=0;i<90;i++)
+            {
+                string prior=deck.Last;
+                string step=deck.Draw(rng,i>=72);
+                if(prior==step)throw new InvalidDataException("Repeated automatic action");
+                if(step=="turn"||step=="orbit")
+                {
+                    if(quiet<2||i>=72)throw new InvalidDataException("Back-to-back turns");
+                    quiet=0;
+                }
+                else quiet++;
+            }
+        }
+        foreach(int fps in new[]{30,60})
+        {
+            var spirit=new SpiritPose();
+            double lo=10,hi=-10;
+            for(int i=0;i<fps*12;i++)
+            {
+                spirit.Animate(i/(double)fps,1d/fps,false,"idle",0,0,0,false,true);
+                lo=Math.Min(lo,spirit.Forehead.X);hi=Math.Max(hi,spirit.Forehead.X);
+            }
+            double span=(hi-lo)*204/SpiritPose.CameraWidth;
+            if(span>.35)throw new InvalidDataException("Idle drift "+span);
+            report.AppendLine($"PASS: {fps} Hz, 12 s horizontal forehead travel {span:F3} DIP peak to peak, size 220.");
+            double shift=0;
+            for(int i=0;i<fps*8;i++)
+            {
+                double t=i/(double)fps;
+                spirit.Animate(12+t,1d/fps,false,"idle",0,1.85*Math.Sin(t*3),0,false,true,null,0,false,Math.Cos(t));
+                var centre=spirit.Torso;
+                double spill=Math.Max(0,Math.Max(spirit.BoundsHigh.X,-spirit.BoundsLow.X)-.515);
+                shift=Math.Max(shift,(Math.Abs(centre.X)+spill)*204/SpiritPose.CameraWidth);
+            }
+            report.AppendLine($"Cursor tracking: maximum lateral torso shift at a docked edge {shift:F2} DIP.");
+            if(shift>1.5)throw new InvalidDataException("Cursor moved body instead of gaze");
+        }
     }
 
     static void CheckRibbons(StringBuilder report)
@@ -201,6 +246,7 @@ internal static partial class Studio
 
 internal sealed partial class SpiritPose
 {
+    internal Vector3 Torso=>Vector3.Transform(pivot[34],skin[4]*root);
     internal Vector3 RibbonExtremities=>new(stripCenters[stripCenters.Length/2-1].X,stripCenters[^1].X,stripCenters[^1].Z);
     internal float MaxRibbonTurn()
     {

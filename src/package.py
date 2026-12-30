@@ -3,7 +3,7 @@ from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 
 root = Path(__file__).resolve().parent.parent
-destination = root / "exports" / "NuonotaPet-portable-v0.7.1.zip"
+destination = root / "exports" / "NuonotaPet-portable-v0.8.0.zip"
 destination.parent.mkdir(exist_ok=True)
 files = [root / "app" / "NuonotaPet.exe", root / "app" / "Nuonota.Render.dll",
          root / "使用说明.txt", root / "README.md", root / "LICENSE",

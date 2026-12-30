@@ -57,6 +57,7 @@ internal sealed partial class SpiritPose
         if(previousAction!=action||p<lastProgress-.05f)
         {
             atStart=Angle(bodyYaw);previousAction=action;
+            if(action!="idle")leadSide=Math.Abs(atStart)>1.2f?Math.Sign(atStart):Math.Sin(t*1.79)<0?-1:1;
         }
         lastProgress=p;
         if(!initialized){restBlend=asleep?1:0;gentle=calmMode?1:0;initialized=true;}
@@ -64,27 +65,34 @@ internal sealed partial class SpiritPose
         Track(ref gentle,calmMode?1:0,dt,3.4f);
         float sleep=Ease(restBlend);
         float rise=Pulse(p,0,.5f,1);
-        float bow=action=="happy"?Pulse(p,.07f,.383f,.96f):0;
+        float bow=action=="happy"?Curve(BowKeys,p):0;
         float reply=action=="happy"?Pulse(p,.425f,.70f,1):0;
-        float listen=action=="listen"?Pulse(p,.028f,.44f,.983f):0;
-        float sigh=action=="sigh"?Pulse(p,.01f,.55f,.96f):0;
-        float drift=action=="drift"?Pulse(p,0,.48f,1):0;
-        float jump=action=="jump"?rise:0;
+        float listen=action=="listen"?Curve(ListenKeys,p):0;
+        Track(ref earFlick,action=="listen"?Pulse(p,.34f,.415f,.565f)+.52f*Pulse(p,.55f,.604f,.75f):0,dt,15);
+        float sigh=action=="sigh"?Curve(RestKeys,p):0;
+        float drift=action=="drift"?Curve(DriftKeys,p):0;
+        float jump=action=="jump"?Curve(LiftKeys,p):0;
+        float tuck=action=="gather"?Curve(FoldKeys,p):0;
+        float dip=action=="glide"?Curve(DipKeys,p):0;
+        float sweepTarget=action=="glide"?Curve(TailKeys,p):0;
         float spin=action=="orbit"?rise:0;
-        float turn=action=="turn"?Pulse(p,.113f,.54f,.985f):0;
-        float sign=atStart<0?-1:1;
+        float turn=action=="turn"?Curve(LookKeys,p):0;
+        float sign=leadSide;
+        FollowGesture(dt,bow,sigh,tuck,dip,jump,turn,sweepTarget,sign);
+        Track(ref attentionYaw,(float)cursor*(1-sleep)*(1-Math.Clamp(.85f*sigh+.85f*tuck+MathF.Abs(turn)+spin,0,1)),dt,7);
         float target=dragging?Math.Clamp(x*.115f,-71,71):
-                     action=="walk"?Math.Sign(x)*54f:(float)cursor*7.4f;
+                     action=="walk"?Math.Sign(x)*54f:attentionYaw*2.7f;
         target*=1-sleep;
         if(action=="happy")target*=1-bow*.82f-reply*.20f;
-        if(action=="turn")target=atStart+sign*(turn*99-8*Pulse(p,0,.105f,.225f));
+        if(action=="turn")target=atStart+sign*turn*84;
         if(action=="orbit")
         {
             // One continuous angular speed curve with a wind-up and a gentle overshoot.
-            target=atStart+360*Ease((p-.113f)/.797f)-9*Pulse(p,0,.135f,.26f)+5*Pulse(p,.765f,.90f,1);
+            target=atStart+sign*360*Curve(SpinKeys,p);
         }
-        if(action=="listen")target+=sign*listen*7;
-        if(action=="drift")target-=sign*drift*18;
+        if(action=="listen")target+=sign*listen*4;
+        if(action=="drift")target-=sign*drift*8;
+        if(action=="glide")target+=sign*Pulse(p,.07f,.4f,.935f)*33;
         if(fixedYaw.HasValue)
         {
             bodyYaw=(float)fixedYaw.Value;
@@ -97,8 +105,8 @@ internal sealed partial class SpiritPose
             secondary.Update(dt,x,bodyYaw);
         }
         float headLead=sign*(action=="turn"?13*Pulse(p,0,.24f,.56f)-11*Pulse(p,.53f,.704f,.975f):0);
-        if(action=="orbit")headLead=14*Pulse(p,.03f,.24f,.59f)-8*Pulse(p,.59f,.78f,1);
-        float bank=action=="orbit"?9*Pulse(p,.18f,.48f,.72f)-5*Pulse(p,.59f,.77f,1)-4*Pulse(p,0,.15f,.31f):
+        if(action=="orbit")headLead=sign*(14*Pulse(p,.03f,.24f,.59f)-8*Pulse(p,.59f,.78f,1));
+        float bank=action=="orbit"?sign*(8*Pulse(p,.18f,.48f,.72f)-5*Pulse(p,.59f,.77f,1)-4*Pulse(p,0,.15f,.31f)):
                    action=="turn"?sign*(3.7f*Pulse(p,.08f,.29f,.62f)-2.2f*Pulse(p,.58f,.81f,1)):0;
         Track(ref lean,Math.Clamp(-x*.021f,-14,14),dt,7.2f);
         Track(ref lateralWind,Math.Clamp(x/675,-1,1),dt,6);
@@ -108,13 +116,14 @@ internal sealed partial class SpiritPose
         Track(ref ribbonBend,MathF.Tanh(x/580),dt,9);
         Track(ref ribbonTrail,ribbonBend,dt,5.8f);
         Track(ref ribbonRise,MathF.Tanh(y/660),dt,6);
-        Track(ref headYaw,headLead+sign*(listen*10-drift*5)+(float)cursor*1.55f*(1-bow)*(1-sleep),dt,8);
-        Track(ref gaze,Math.Clamp((float)cursorY,-1,1)*3.0f*(1-sleep)+bow*11-reply*3.3f+8.5f*sigh-5*drift,dt,10);
-        Track(ref headRoll,sign*(-listen*9+drift*4.1f),dt,8);
+        Track(ref headYaw,headLead+sign*(listen*12-drift*6+dip*8)+attentionYaw*4.6f*(1-bow),dt,9);
+        Track(ref gaze,Math.Clamp((float)cursorY,-1,1)*3.8f*(1-sleep)+bow*10-reply*2+6.6f*sigh-9*drift+4*tuck+10*dip,dt,11);
+        Track(ref headRoll,sign*(-listen*12+drift*3.5f+2.7f*sigh),dt,9);
         Track(ref turnBank,bank,dt,11);
-        Track(ref actionRise,.097f*jump+.061f*spin+.027f*drift-.017f*bow-.029f*sigh,dt,11);
-        Track(ref fold,.47f*sigh+.22f*bow-.29f*jump,dt,8);
-        Track(ref hands,bow*.67f+reply+.63f*jump+.8f*spin+drift*.44f,dt,9);
+        float launch=action=="glide"?Pulse(p,.35f,.572f,.86f):0;
+        Track(ref actionRise,.091f*jump+.046f*spin+.037f*drift-.018f*bow-.023f*sigh+.019f*tuck-.027f*dip+.069f*launch,dt,11);
+        Track(ref fold,.46f*sigh+.15f*bow-.21f*jump+.52f*tuck,dt,8);
+        Track(ref hands,bow*.67f+reply+.41f*jump+.47f*spin+drift*.30f+tuck*.72f,dt,9);
 
         // Exactly 64 source frames per nominal cycle. Slight multi-cycle phase drift avoids
         // repeated alignment of the moon, feather tips, star glints and head movements.
@@ -122,33 +131,37 @@ internal sealed partial class SpiritPose
         float cycle=(float)((t*(Math.Tau*30/64)+.15*Math.Sin(t*.668)+.056*Math.Sin(t*1.04))%Math.Tau);
         Cycle=cycle;
         float slowSway=MathF.Sin(slow*.71f+.3f);
-        float breath=MathF.Cos(cycle);
-        float active=(1-.91f*sleep)*Mix(1,.42f,Ease(gentle));
+        float breath=Curve(HoverKeys,cycle/MathF.Tau);
+        float active=(1-.91f*sleep)*Mix(1,.42f,Ease(gentle))*(1-Math.Clamp(earFold*.75f,0,.84f));
         float calm=Mix(1,.23f,sleep)*Mix(1,.67f,Ease(gentle));
         // A small sweep about the hanging pose keeps the full phase lag while
         // leaving the stronger gesture and drag responses independent of idle.
         float rearSway=active*.295f;
-        float balance=(.82f*slowSway+.43f*MathF.Sin(slow*1.39f))*.66f*calm;
-        float floatZ=active*(.0145f*breath+.0012f*MathF.Cos(2*cycle-.55f))
-                    +(.0034f+.0039f*sleep)*MathF.Sin(slow*1.58f)+actionRise-.024f*sleep;
-        float floatX=(.006f*slowSway+.003f*MathF.Sin(cycle-.63f))*calm;
-        var centre=new Vector3(0,.164f,.278f);
+        float balance=.15f*MathF.Sin(cycle-.75f)*calm;
+        float floatZ=active*(.0182f+.0014f*MathF.Sin(slow*.84f))*breath
+                    +(.0015f+.0054f*sleep)*MathF.Sin(slow*1.58f)+actionRise-.024f*sleep;
+        // The old fixed pivot was behind the skull. At a small yaw even the
+        // torso would slide across the desktop. Turn around the spine first,
+        // moving the pivot back only when a profile needs the full wing depth.
+        float profile=Ease((MathF.Abs(Angle(bodyYaw))-8)/40);
+        float flying=Math.Clamp(MathF.Abs(lean)/7+MathF.Abs(lateralWind)*2,0,1);
+        var centre=new Vector3(0,Mix(.019f,Mix(.042f,.164f,flying),profile),.278f);
         root=Matrix4x4.CreateTranslation(-centre)*Matrix4x4.CreateRotationZ(bodyYaw*Deg)
             *Matrix4x4.CreateRotationY((lean+turnBank+balance)*Deg)
-            *Matrix4x4.CreateTranslation(centre+new Vector3(floatX,0,floatZ));
+            *Matrix4x4.CreateTranslation(centre+new Vector3(0,0,floatZ));
         BonePose(0);
         // The halo follows slow translation, but never bobs rigidly with the forehead.
-        BonePose(1,.91f*slowSway,0,0,new Vector3(.003f*slowSway,.0f,
-                    -.0134f*breath*active+.005f*MathF.Sin(slow*1.37f-.44f)+.027f*sleep));
+        BonePose(1,.65f*slowSway,0,0,new Vector3(0,.0f,
+                    -.016f*breath*active+.004f*MathF.Sin(slow*1.37f-.44f)+.027f*sleep));
         BonePose(2,-.54f*balance,.96f*calm*MathF.Sin(cycle-.21f));
         BonePose(3,-balance,.9f*calm*MathF.Sin(cycle-.9f));
-        BonePose(4,-.8f*balance,.89f*MathF.Sin(cycle+.49f)*active+1.9f*verticalWind+.93f*fold);
+        BonePose(4,-.8f*balance,.89f*MathF.Sin(cycle+.49f)*active+1.9f*verticalWind+.93f*fold+spinePitch,shoulder*4);
         float open=.5f-.5f*MathF.Cos(cycle-.06f);
         for(int s=0;s<2;s++)
         {
             int i=5+s*3;float side=s==0?1:-1;
             // The hands stay near each other. The cape panels catch the upward stroke later.
-            float elbow=active*(3.9f-8.8f*open)-3.6f*hands+3*sleep;
+            float elbow=active*(3.9f-8.8f*open)-3.6f*hands+3*sleep+cupped*13;
             BonePose(i,side*elbow,2.7f*active*MathF.Sin(cycle-.25f)+hands*2.5f);
             BonePose(i+1,side*(elbow*.42f+1.6f),-1.65f*MathF.Sin(cycle-.84f)*active-3*hands);
             BonePose(i+2,side*(3.5f-7.5f*open)*active,2.8f*active*MathF.Sin(cycle-.66f));
@@ -173,7 +186,7 @@ internal sealed partial class SpiritPose
             float side=1-2*k;
             var first=Vector3.Lerp(new Vector3(0,-6,2),Sample(Cape[0],cycle),active);
             var end=Vector3.Lerp(new Vector3(9,-7,8),Sample(Cape[1],cycle),active);
-            BonePose(26+k*4,side*(first.X-2.7f*hands),first.Y+verticalWind*7,side*first.Z);
+            BonePose(26+k*4,side*(first.X-2.7f*hands+cupped*9),first.Y+verticalWind*7+cupped*7,side*first.Z);
             BonePose(27+k*4,side*end.X,end.Y+verticalWind*6,side*end.Z);
         }
         // Limit the hem lift so its gold edge still peeks out at full span.
@@ -184,18 +197,18 @@ internal sealed partial class SpiritPose
         BonePose(33,-2.5f*active*MathF.Sin(cycle-.66f),3.7f*active*MathF.Cos(cycle));
         float headPitch=gaze+9*sleep+active*(1.31f*MathF.Sin(cycle-.21f)+.57f*MathF.Sin(slow*1.33f))+.8f*verticalWind;
         BonePose(34,headRoll+.48f*balance,headPitch,headYaw);
-        float droop=Math.Clamp(sleep+.7f*fold,0,1);
+        float droop=Math.Clamp(sleep+earFold,0,1);
         for(int s=0;s<2;s++)
         {
             float side=s==0?1:-1;
             float top=(2.6f+3.0f*MathF.Cos(cycle-.11f))*active;
             float tip=(1.4f+1.65f*MathF.Cos(cycle-.57f))*active;
-            float perk=.5f*hands+MathF.Abs(headRoll)*.21f;
+            float perk=.5f*hands+MathF.Abs(headRoll)*(.135f+.095f*side*sign)+earFlick*(side==sign?4.1f:-.68f);
             BonePose(35+2*s,side*(top+perk*1.8f-4*sleep)+(float)secondary.Bend[0]*.106f,
                      86*droop+2.4f*active*MathF.Sin(cycle-.1f)+1.5f*verticalWind+(float)secondary.Depth[0]*.11f,
                      (float)secondary.Twist[0]*.13f);
             BonePose(36+2*s,side*(tip-1.2f*perk+1*sleep)+(float)secondary.Bend[1]*.13f,
-                     71*droop+2.3f*active*MathF.Sin(cycle-.7f)+(float)secondary.Depth[1]*.13f,
+                     71*Math.Clamp(sleep+tipFold,0,1)+2.3f*active*MathF.Sin(cycle-.7f)+(float)secondary.Depth[1]*.13f,
                      (float)secondary.Twist[1]*.13f);
             BonePose(39+s,side*(1.7f*active*MathF.Sin(cycle-.20f)-5*sleep-1.4f*hands),
                      active*.95f*MathF.Sin(cycle-.60f),side*(.95f*calm*MathF.Sin(cycle-.8f)));
@@ -207,13 +220,23 @@ internal sealed partial class SpiritPose
                 a=Vector3.Lerp(nominal,a,mix);
                 a=Vector3.Lerp(a,QuietFeather[k],sleep);
                 float follow=k==0?.56f:k==1?.42f:.31f;
-                float openBias=(k==0?-3.4f:-1.7f)*hands+(k==1?4:1)*fold;
+                float layer=k==0?wingRoot:k==1?wingMiddle:wingTip;
+                float openBias=(k==0?-2.5f:-1.4f)*hands+(k==1?3:1)*fold+layer*(k==0?10:k==1?9:5);
+                float lag=k==0?sweep:k==1?catchUp:(2*catchUp-sweep);
+                float featherPitch=lag*(k==0?16:8);
+                // Tuck the fan into the turn. The feather chain travels in depth
+                // instead of requiring the whole silhouette to slide sideways.
+                float narrow=(1-flying)*Math.Clamp(profile*.70f+MathF.Abs(turnBank)*.06f+
+                    MathF.Abs(headYaw)*.015f+MathF.Abs(shoulder)*.28f+
+                    MathF.Abs(sweep)*.32f,0,1);
+                openBias+=narrow*(k==0?9:k==1?6:1)+MathF.Max(0,sweep)*(k==0?7:k==1?3:0);
+                featherPitch-=narrow*(k==0?13:k==1?6:2);
                 // The long feather inherits the head pivot, with a partial counter-rotation
                 // during a nod. An abrupt greeting must not throw both tips through the face.
                 BonePose(41+3*s+k,
                     side*(a.X+openBias)+(float)secondary.Bend[k]*follow-(k==0?.56f:0)*headRoll,
-                    a.Y+verticalWind*(k+1)*2.6f+(float)secondary.Depth[k]*follow-(k==0?.77f:0)*headPitch,
-                    side*a.Z+(float)secondary.Twist[k]*follow-(k==0?.55f:0)*headYaw);
+                    a.Y+featherPitch+verticalWind*(k+1)*2.6f+(float)secondary.Depth[k]*follow-(k==0?.77f:0)*headPitch,
+                    side*(a.Z+(k==0?7:4)*layer)+(float)secondary.Twist[k]*follow*(1-narrow*.42f)-(k==0?.55f:0)*headYaw);
             }
         }
         Deform(cycle,calm);

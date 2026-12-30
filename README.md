@@ -4,17 +4,22 @@ A little moon spirit for Windows. She follows your cursor, leans into a drag and
 
 [中文使用说明](使用说明.txt) · [Build from source](#build-from-source) · [Model and motion notes](docs/model-and-motion.md)
 
-![Classic 0.6 on the left and soft-lit 0.7.1 on the right, showing the new gold feather edges, luminous crescent and translucent ribbons](docs/images/rendering.png)
+![Classic 0.6 on the left and soft-lit 0.8 on the right, showing the new gold feather edges, luminous crescent and translucent ribbons](docs/images/rendering.png)
 
 **Same model, two renderers.** On the left is the classic WPF version. On the right, Direct3D 11 shades the face, feathers, crescent and ribbons separately. Look for the thin gold edges on the long feathers and the stars moving around the moon. All three appearances, including the original 73-frame sprite sheet, are still available under **切换外观**.
 
-## How she moves
+## Nine gestures in 0.8
 
-Right-click to try a side glance, a full spin or a rest. In the spin, the head leads the turn and the feathers follow. The crescent comes into view behind her as she turns away.
+The soft-lit 3D pet now picks a gesture on her own about 4.5 seconds after launch. Watch the top row for the ear twitch, the feathers crossing in front of the chest and the slow nod into sleep. In the middle row, the ribbons follow the dive a beat after the body lifts.
 
-![Three looping 0.7.1 previews, from left to right, showing a glance over the shoulder, a full turn and the ears drooping into a resting pose](docs/images/gestures.webp)
+![Nine looping poses. Top row shows listening, wrapping and dozing. Middle row shows a swoop, a look up and a lift. Bottom row shows a glance, a spin and a bow.](docs/images/gestures.webp)
 
-## What changed in 0.7.1
+**Leave her in place.** The hover follows a vertical path. As the cursor approaches, the head turns first. The torso stays close to the same spot, even at the edge of the screen.
+
+**Let her choose.** Enable **偶尔做小动作** in the right-click or tray menu. The nine gestures play in a shuffled order with 7–14 seconds of rest between them. Leaving the pointer over her no longer stops the sequence. **轻缓待机** lengthens the breaks and leaves the two bigger turns for manual play.
+
+<details>
+<summary>Earlier changes in 0.7.1 · Ribbon motion and docking</summary>
 
 The two sides of the animation use the same simulated drag with the camera held still. **0.7 is on the left, 0.7.1 on the right.** Watch the ribbons when the movement reverses. The gold line in the last shot marks the top of the taskbar.
 
@@ -23,6 +28,8 @@ The two sides of the animation use the same simulated drag with the camera held 
 - **Idle.** The change in wingspan over one idle cycle is about 63% smaller. The two ribbon tips sway more gently.
 - **Drag.** Each ribbon follows a continuous curve. On a quick reversal the tip carries on briefly, then catches up without a sharp kink.
 - **Docking.** The pet can move past the transparent margin of its window. At size 220, that puts it about 61 Windows logical pixels closer to the taskbar. The glow stops at the edge.
+
+</details>
 
 ## Controls
 
@@ -50,12 +57,12 @@ From the repository root, run these commands in PowerShell.
 .\app\NuonotaPet.exe
 ```
 
-The build imports the rig, compiles the HLSL shaders and native renderer, publishes the WPF app, then checks the assets, poses and window behaviour. The app includes its own .NET runtime. Keep `Nuonota.Render.dll` beside the executable and `assets/` next to the `app/` folder.
+The build imports the rig, compiles the HLSL shaders and native renderer, publishes the WPF app, then checks the assets, poses and window behaviour. The published app includes its own .NET runtime. Keep `Nuonota.Render.dll` beside the executable and `assets/` next to the `app/` folder.
 
 To create a portable folder in a ZIP file, run `python.exe .\src\package.py` after building. To export the first comparison image, run `.\app\NuonotaPet.exe --studio compare still` and open `data/comparison.png`.
 
 ## Model and credits
 
-The [Luonnotar archive](https://models.spriters-resource.com/pc_computer/genshinimpact/asset/512863/) contains a rig with 47 bones and no animation clips. The idle poses were choreographed from gameplay observations. The drag response, turn and menu gestures are implemented in [SpiritMotion.cs](src/SpiritMotion.cs) and [SpiritPose.cs](src/SpiritPose.cs). The glow and material shading are implemented in [Moon.hlsl](src/native/Moon.hlsl).
+The [Luonnotar archive](https://models.spriters-resource.com/pc_computer/genshinimpact/asset/512863/) contains a rig with 47 bones and no animation clips. The idle poses were choreographed from gameplay observations. The [idle scheduler](src/IdleDirector.cs) selects [gesture curves](src/GesturePose.cs). [SpiritMotion.cs](src/SpiritMotion.cs) drives the joints and [SpiritPose.cs](src/SpiritPose.cs) deforms the mesh. The glow and material shading are implemented in [Moon.hlsl](src/native/Moon.hlsl).
 
 The application code and scripts use the [MIT license](LICENSE). The character, model and textures belong to their original owners and are outside the code license. Reference recordings are excluded from the repository.

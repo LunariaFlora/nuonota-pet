@@ -117,6 +117,7 @@ public sealed partial class PetWindow
         Check(changes>5000,"A second pose did not reach the WPF window");
         log.AppendLine($"Rendered WPF alpha differences across a half stroke: {changes} pixels");
         CheckPlacement(log,Step,Hit,()=>Click("贴近屏幕底边"));
+        CheckAutomatic(log,()=>Click("偶尔做小动作"));
         Click("鼠标穿透（托盘可恢复）");Check(Hit(.5,.36)==-1,"Pass-through");TogglePass();
         Click("暂停动画");double paused=phase;
         Click("柔光强度","微光");Check(prefs.Glow==1&&phase==paused,"Glow/pause");
@@ -127,12 +128,47 @@ public sealed partial class PetWindow
         Click("切换外观","原版 · 动画图集");Check(sprite.IsVisible&&sprite.Source!=null,"Sprite");
         Click("切换外观","月灵 · 柔光三维");Check(Enhanced&&Hit(.5,.36)==1&&paused==phase,"Paused switch");
         Click("暂停动画");Click("待机小动作","歪头倾听");Check(action=="listen","Listen");
-        Click("轻盈回旋");Check(action=="orbit"&&actionDuration==5,"Orbit");
+        Click("轻盈回旋");Check(action=="orbit"&&actionDuration==IdleDirector.Duration("orbit"),"Orbit");
         Click("垂耳休息 / 醒来");Check(sleeping,"Rest");
         Click("垂耳休息 / 醒来");Check(!sleeping,"Wake");
         Click("省电模式 · 30 FPS");Check(prefs.FrameRate==30,"30 FPS");
         BuildTrayMenu();Check(tray.ContextMenuStrip!.Items.Count>=7,"Tray menu");
         log.AppendLine("PASS: live window, hit test, pause, opacity, motion options, tray, three skins, 30 FPS setting.");
+    }
+
+    void CheckAutomatic(StringBuilder log,Action toggle)
+    {
+        void Check(bool ok,string msg){if(!ok)throw new InvalidDataException("Idle: "+msg);}
+        double savePhase=phase;
+        var played=new HashSet<string>();
+        toggle();
+        Check(prefs.IdleActions&&nextBehavior>phase&&nextBehavior<phase+2,"re-enable delay");
+        phase=nextBehavior+.05;
+        prefs.Paused=true;AdvanceActions();prefs.Paused=false;
+        sleeping=true;AdvanceActions();sleeping=false;
+        dragging=true;AdvanceActions();dragging=false;
+        Check(repertoire.Count==0,"input guard");
+        for(int n=0;n<9;n++)
+        {
+            phase=nextBehavior+.01;AdvanceActions();
+            Check(spontaneous&&action==repertoire.Last&&played.Add(action),"no new gesture");
+            phase=stateEnd+.01;AdvanceActions();
+            Check(action=="idle"&&nextBehavior-phase is >6 and <15,"missing recovery");
+        }
+        phase=nextBehavior+.01;AdvanceActions();toggle();
+        phase+=70;AdvanceActions();
+        Check(action=="idle"&&!prefs.IdleActions&&repertoire.Count==10,"opt-out");
+        log.AppendLine($"PASS: automatic window sequence {string.Join(", ",played)}. Pause, drag, rest, disable and re-enable.");
+        foreach(var item in new[]{("拢羽抱身","gather"),("俯身掠起","glide")})
+        {
+            BuildMenu();
+            var submenu=menu.Items.OfType<MenuItem>().Single(m=>(string)m.Header=="待机小动作");
+            var command=submenu.Items.OfType<MenuItem>().Single(m=>(string)m.Header==item.Item1);
+            command.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent,command));
+            Check(action==item.Item2&&!spontaneous,"manual gesture unavailable");
+            SetAction("idle",0);
+        }
+        phase=savePhase;nextBehavior=phase+4.5;
     }
 
     void CheckPlacement(StringBuilder log,Action step,Func<double,double,long> hit,Action dock)
