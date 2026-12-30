@@ -12,3 +12,8 @@ assets/references/
 *.psd
 Thumbs.db
 .DS_Store
+/app/
+/src/native/out/
+/assets/model/rig-lit.json
+__pycache__/
+*.pdb

@@ -27,7 +27,12 @@ for geo in r.findall('.//c:geometry',ns):
     tris=mesh.find('c:triangles',ns);ins={i.get('semantic'):i for i in tris.findall('c:input',ns)}
     stride=max(int(i.get('offset')) for i in ins.values())+1
     tuples=np.array(tris.find('c:p',ns).text.split(),int).reshape(-1,stride)
-    uvs=floats(sources[ins['TEXCOORD'].get('source')[1:]].find('c:float_array',ns)).reshape(-1,2)
+    def attr(name, stride):
+        source=sources[ins[name].get('source')[1:]]
+        return floats(source.find('c:float_array',ns)).reshape(-1,stride)
+    uvs=attr('TEXCOORD',2)
+    normals=attr('NORMAL',3)
+    colors=attr('COLOR',4) if 'COLOR' in ins else None
     skin=next(s for s in r.findall('.//c:skin',ns) if s.get('source')=='#'+geo.get('id'))
     ss={s.get('id'):s for s in skin.findall('c:source',ns)}
     vw=skin.find('c:vertex_weights',ns)
@@ -42,12 +47,19 @@ for geo in r.findall('.//c:geometry',ns):
     verts=[];tri=[];seen={}
     for tup in tuples:
         p=int(tup[int(ins['VERTEX'].get('offset'))]);uv=int(tup[int(ins['TEXCOORD'].get('offset'))])
-        key=(p,round(float(uvs[uv,0]),6),round(float(uvs[uv,1]),6))
+        normal=normals[int(tup[int(ins['NORMAL'].get('offset'))])]
+        alpha=float(colors[int(tup[int(ins['COLOR'].get('offset'))]),3]) if colors is not None else 1.
+        # Preserve authored split normals, UV seams and effect-strip opacity.
+        key=(p,round(float(uvs[uv,0]),6),round(float(uvs[uv,1]),6),*np.round(normal,5),round(alpha,5))
         if key not in seen:
             seen[key]=len(verts)
-            verts.append(dict(p=positions[p].tolist(),uv=[float(uvs[uv,0]),1-float(uvs[uv,1])],weights=influence[p]))
+            verts.append(dict(p=positions[p].tolist(),uv=[float(uvs[uv,0]),1-float(uvs[uv,1])],
+                              n=normal.tolist(),a=alpha,weights=influence[p]))
         tri.append(seen[key])
     meshes.append(dict(name=geo.get('name'),vertices=verts,triangles=tri))
 out=dict(bones=bones,meshes=meshes)
-(root/'assets/model/rig.json').write_text(json.dumps(out,separators=(',',':')),encoding='utf-8')
+assert len(bones)==47 and sum(len(m['triangles']) for m in meshes)==7360*3
+assert all(1<=len(v['weights'])<=4 and abs(sum(w[1] for w in v['weights'])-1)<.01
+           for m in meshes for v in m['vertices'])
+(root/'assets/model/rig-lit.json').write_text(json.dumps(out,separators=(',',':'),allow_nan=False),encoding='utf-8')
 print('Imported',len(bones),'bones;',[(m['name'],len(m['vertices']),len(m['triangles'])//3) for m in meshes])
