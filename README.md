@@ -1,92 +1,61 @@
-# Nuonota Pet
+# Nuonota Pet · 努昂诺塔桌宠
 
-A standalone Windows desktop pet: a small moon spirit that hovers on your desktop, turns to look at
-you, leans into a drag, and settles back when you let go. It runs on its own — no Codex, no account,
-no network, no API key, and no separate .NET install.
+A little moon spirit for Windows. She follows your cursor, leans into a drag and settles just above the taskbar. Runs offline on Windows x64 with a transparent background.
 
-![Idle pose](assets/moon-spirit/idle-v2.png)
+[中文使用说明](使用说明.txt) · [Build from source](#build-from-source) · [Model and motion notes](docs/model-and-motion.md)
 
-## Two ways to draw the same character
+![Classic 0.6 on the left and soft-lit 0.7.1 on the right, showing the new gold feather edges, luminous crescent and translucent ribbons](docs/images/rendering.png)
 
-**Original atlas.** A 73-cell sprite sheet exported from the Codex pipeline, kept as the classic look.
+**Same model, two renderers.** On the left is the classic WPF version. On the right, Direct3D 11 shades the face, feathers, crescent and ribbons separately. Look for the thin gold edges on the long feathers and the stars moving around the moon. All three appearances, including the original 73-frame sprite sheet, are still available under **切换外观**.
 
-**3D skeletal version.** The rigged model plus its textures: 47 bones, a separately shaded ivory
-crescent, flowing arcs and blinking star points. Hover float, appendage open/close, head sway and the
-trailing light ribbons update every frame, and the character can genuinely turn around rather than
-flipping a sprite.
+## How she moves
 
-## Motion
+Right-click to try a side glance, a full spin or a rest. In the spin, the head leads the turn and the feathers follow. The crescent comes into view behind her as she turns away.
 
-The interesting part is not the idle loop, it is what happens while you drag the pet around.
+![Three looping 0.7.1 previews, from left to right, showing a glance over the shoulder, a full turn and the ears drooping into a resting pose](docs/images/gestures.webp)
 
-Both long side panels and the two rear light ribbons are driven by translation velocity, acceleration
-and turn rate, with segmented damping so the tips lag behind the body. Reverse direction and the tips
-keep going for a moment; let go and they swing back and settle instead of snapping to rest. The
-ribbons are gathered first and then given a shared trailing offset, so gathering never cancels the
-motion or reopens them into a wide V.
+## What changed in 0.7.1
 
-## Interaction
+The two sides of the animation use the same simulated drag with the camera held still. **0.7 is on the left, 0.7.1 on the right.** Watch the ribbons when the movement reverses. The gold line in the last shot marks the top of the taskbar.
 
-| Input | Result |
-|---|---|
-| Left drag | Body turns first, side panels and rear ribbons follow with inertia |
-| Click | A small bow of the head and a brief ear spread |
-| Wheel | Resize between 140 and 640 px, respecting Windows display scaling |
-| Right click → Side glance | Head turns first, body follows, then both ease back |
-| Right click → Light spin | A full turn with a wind-up, lift, lean and settle |
-| Right click menu | Float, droop-ear rest, free wander, occasional idle, look at the mouse, moon-ring shimmer, pause, appearance, quit |
-| Tray icon | Bring the pet back, restore click-through, pause, change appearance, quit |
+![Side-by-side replay of the quieter idle, ribbon response during a drag and the smaller gap above the taskbar](docs/images/motion.webp)
 
-Position, size and preferences survive upgrades. Target is 60 fps; the right-click menu offers a
-30 fps battery-saving mode.
+- **Idle.** The change in wingspan over one idle cycle is about 63% smaller. The two ribbon tips sway more gently.
+- **Drag.** Each ribbon follows a continuous curve. On a quick reversal the tip carries on briefly, then catches up without a sharp kink.
+- **Docking.** The pet can move past the transparent margin of its window. At size 220, that puts it about 61 Windows logical pixels closer to the taskbar. The glow stops at the edge.
 
-## Build
+## Controls
 
-Requires the .NET 10 SDK.
+| Input or menu item | What happens |
+| --- | --- |
+| Left click / drag | Bow / move the pet |
+| Mouse wheel | Resize from 140 to 640 logical pixels |
+| 贴近屏幕底边 | Dock above the taskbar without moving sideways |
+| 回到屏幕左下角 | Return to the lower-left corner |
+| 轻缓待机 / 偶尔做小动作 | Reduce the idle movement / toggle occasional gestures |
+| 柔光强度 → 浅色背景描边 | Add a subtle outline for a bright desktop |
+| 省电模式 · 30 FPS | Switch between 60 and 30 updates per second |
+| Tray icon | Find the pet, restore mouse input, pause or quit |
+
+Position, size and appearance preferences are saved in `data/settings.json`. Drag the pet away from the edge to undock.
+
+## Build from source
+
+Use Windows x64, PowerShell 7, the [.NET 10 SDK](src/global.json) (10.0.401 or a compatible later feature band), Visual Studio C++ x64 build tools and a Windows SDK with `fxc.exe`. The first build also needs `python.exe` with NumPy to import the bundled COLLADA model.
+
+From the repository root, run these commands in PowerShell.
 
 ```powershell
-cd src
-.\build.ps1          # dotnet publish, single-file, win-x64
+.\src\build.ps1
+.\app\NuonotaPet.exe
 ```
 
-The published executable lands in `src/bin/Release/net10.0-windows/win-x64/publish/`.
+The build imports the rig, compiles the HLSL shaders and native renderer, publishes the WPF app, then checks the assets, poses and window behaviour. The app includes its own .NET runtime. Keep `Nuonota.Render.dll` beside the executable and `assets/` next to the `app/` folder.
 
-Supporting scripts:
+To create a portable folder in a ZIP file, run `python.exe .\src\package.py` after building. To export the first comparison image, run `.\app\NuonotaPet.exe --studio compare still` and open `data/comparison.png`.
 
-- `src/import_model.py` — converts the COLLADA model into the runtime rig description.
-- `src/package.py` — assembles the portable folder around the published exe.
+## Model and credits
 
-## Layout
+The [Luonnotar archive](https://models.spriters-resource.com/pc_computer/genshinimpact/asset/512863/) contains a rig with 47 bones and no animation clips. The idle poses were choreographed from gameplay observations. The drag response, turn and menu gestures are implemented in [SpiritMotion.cs](src/SpiritMotion.cs) and [SpiritPose.cs](src/SpiritPose.cs). The glow and material shading are implemented in [Moon.hlsl](src/native/Moon.hlsl).
 
-```
-src/                  WPF application: Program.cs, MoonRig.cs, MoonMesh.cs, MoonAura.cs,
-                      AppendageDynamics.cs, project file and build scripts
-assets/model/         3D model (COLLADA + FBX), textures and rig.json
-assets/moon-spirit/   current 2D idle sheet
-assets/hd/            clean expression sheet
-docs/                 model and motion notes, version by version
-```
-
-## Assets
-
-The 3D model, its textures and the rig come from the public model archive at
-<https://models.spriters-resource.com/pc_computer/genshinimpact/asset/512863/> (COLLADA, FBX, textures,
-47 bones, no animation clips). They are included here because the app ships with them. The character
-and the game assets belong to their original creators.
-
-Animations in this app are re-choreographed from frame-by-frame observation of gameplay recordings;
-the archive contains no animation data, so nothing here claims to be a direct port of the game's
-motion. Drag response, turn handling and the menu actions are desktop-pet interactions added by this
-project.
-
-## Notes
-
-- The moon ring and star points are rebuilt locally with real-time geometry and gradients — an
-  approximation, not a reproduction of the game shader.
-- No window climbing, collision or dialogue features.
-- Reference recordings used while choreographing stay out of the repository.
-
-## License
-
-The C# application and scripts are MIT (see `LICENSE`). The bundled model and textures keep their
-original owners' terms, as described above.
+The application code and scripts use the [MIT license](LICENSE). The character, model and textures belong to their original owners and are outside the code license. Reference recordings are excluded from the repository.

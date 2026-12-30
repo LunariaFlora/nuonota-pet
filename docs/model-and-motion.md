@@ -53,3 +53,25 @@ shape, moon ring and materials are unchanged.
 Checks for this version: root and tip lag, continuity across direction changes, residual swing after
 release, final settling, and spin-driven motion. A renderer-driven preview of repeated reversals and a
 spin was exported and inspected frame by frame.
+
+## v0.7 — light and movement
+
+The Direct3D 11 path uses split normals, per-vertex ribbon opacity and separate material masks.
+It renders at twice the target width and height, then resolves the glow into a transparent WPF
+surface. The classic renderer and the original sprite sheet remain selectable.
+
+Eight poses sampled over roughly 2.13 seconds guide the long feathers. The root starts to fold
+while the tip is still lifting. Separate head, crescent and ribbon controls let the character turn
+without rotating every detail at once.
+
+## v0.7.1 — quieter idle and docking
+
+A cubic Bézier curve connects each ribbon to the garment. The two control points respond at
+different rates, so switching directions no longer creates a corner halfway down the ribbon.
+At 220 logical pixels wide, the peak-to-peak change in feather span fell from 91.5 to 33.4
+logical pixels in the same front-facing idle replay.
+
+The desktop window follows a stable resting silhouette. During a wider gesture the drawing can
+shift inward without changing the saved window position. The outer glow stops at the work-area
+boundary. In the 220-wide front-facing test, visible clearance ranged from 3 to 7.5 logical
+pixels above the taskbar.
